@@ -1,0 +1,58 @@
+# The RAG app (Streamlit UI). Config comes from the ConfigMap (service URLs,
+# model names) and the Secret (MaaS key) via envFrom -- no code changes between
+# laptop and cluster. The image is resolved from the inl-rag-app ImageStream by
+# the trigger annotation, so a new build rolls out automatically.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inl-rag-app
+  annotations:
+    image.openshift.io/triggers: |
+      [{"from":{"kind":"ImageStreamTag","name":"inl-rag-app:latest"},
+        "fieldPath":"spec.template.spec.containers[?(@.name==\"app\")].image"}]
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: inl-rag-app}}
+  template:
+    metadata: {labels: {app: inl-rag-app}}
+    spec:
+      containers:
+        - name: app
+          image: inl-rag-app:latest      # overwritten by the image trigger
+          ports: [{containerPort: 8501}]
+          envFrom:
+            - configMapRef: {name: inl-rag-config}
+            - secretRef: {name: maas}
+          readinessProbe:
+            httpGet: {path: /_stcore/health, port: 8501}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          volumeMounts: [{name: pdfs, mountPath: /data/pdfs}]
+      volumes:
+        - {name: pdfs, persistentVolumeClaim: {claimName: inl-rag-pdfs}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: inl-rag-pdfs}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: inl-rag-app}
+spec:
+  selector: {app: inl-rag-app}
+  ports: [{port: 8501, targetPort: 8501}]
+---
+# Route: external HTTPS entry point. edge termination = TLS at the router.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata: {name: inl-rag-app}
+spec:
+  to: {kind: Service, name: inl-rag-app}
+  port: {targetPort: 8501}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}

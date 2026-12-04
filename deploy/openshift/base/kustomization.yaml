@@ -1,0 +1,29 @@
+# Kustomize base for "The Not So Ugly Docling" on OpenShift.
+#
+# Deploy into a project of your choosing (the manifests carry no hard-coded
+# namespace, so they port to ANY OpenShift cluster):
+#
+#   oc new-project inl-docling
+#   oc create secret generic maas --from-env-file=.env     # MaaS key + model
+#   oc apply -k deploy/openshift/base
+#   oc start-build inl-rag-app --from-dir=app --follow      # build the image
+#   oc create job --from=cronjob/... OR: oc apply -f ingest-job.yaml
+#
+# See deploy/openshift/README.md for the full walkthrough.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+commonLabels:
+  app.kubernetes.io/part-of: inl-rag
+
+resources:
+  - configmap.yaml
+  - imagestream.yaml
+  - buildconfig.yaml
+  - postgres.yaml
+  - docling.yaml
+  - ollama.yaml
+  - app.yaml
+  - ingest-job.yaml
+# secret.example.yaml is NOT applied here: create the real Secret out-of-band
+# with `oc create secret generic maas --from-env-file=.env` so no key is committed.

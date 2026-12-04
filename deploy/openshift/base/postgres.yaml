@@ -1,0 +1,54 @@
+# PostgreSQL + pgvector: the hybrid-search store (vector + keyword in one DB).
+#
+# NOTE for restricted SCC: the community pgvector image expects to own its data
+# dir. If the pod fails to start under the default 'restricted-v2' SCC, grant
+# anyuid to its ServiceAccount (see deploy/openshift/README.md) -- marked [verify]
+# per cluster policy. PGDATA points at a subdir so the running UID creates it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: inl-rag-pgdata}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: inl-rag-postgres}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      serviceAccountName: inl-rag-postgres
+      containers:
+        - name: postgres
+          image: docker.io/pgvector/pgvector:pg17
+          env:
+            - {name: POSTGRES_USER, value: rag}
+            - {name: POSTGRES_PASSWORD, value: rag}
+            - {name: POSTGRES_DB, value: rag}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports: [{containerPort: 5432}]
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "rag"]}
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          volumeMounts: [{name: pgdata, mountPath: /var/lib/postgresql/data}]
+      volumes:
+        - {name: pgdata, persistentVolumeClaim: {claimName: inl-rag-pgdata}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432, targetPort: 5432}]

@@ -1,0 +1,47 @@
+# Ollama: local embedding model (nomic-embed-text), so the corpus is indexed
+# INSIDE the boundary -- nothing leaves to be embedded. Swap for a MaaS/OpenShift
+# AI embedding endpoint by setting EMBED_* and re-embedding.
+#
+# HOME=/models makes Ollama write under the PVC, which the restricted SCC's
+# assigned fsGroup can write to. After rollout, pull the model once:
+#   oc exec deploy/ollama -- ollama pull nomic-embed-text
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: inl-rag-ollama}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 3Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ollama}}
+  template:
+    metadata: {labels: {app: ollama}}
+    spec:
+      containers:
+        - name: ollama
+          image: docker.io/ollama/ollama:latest
+          env:
+            - {name: HOME, value: /models}       # writable under restricted SCC
+          ports: [{containerPort: 11434}]
+          readinessProbe:
+            httpGet: {path: /api/version, port: 11434}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {memory: 2Gi}
+          volumeMounts: [{name: models, mountPath: /models}]
+      volumes:
+        - {name: models, persistentVolumeClaim: {claimName: inl-rag-ollama}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ollama}
+spec:
+  selector: {app: ollama}
+  ports: [{port: 11434, targetPort: 11434}]

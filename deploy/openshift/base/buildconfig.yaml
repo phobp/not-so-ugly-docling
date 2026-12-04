@@ -1,0 +1,26 @@
+# BuildConfig: builds the UBI9 app image IN the cluster from the Containerfile.
+# Two ways to feed it source:
+#   - from local dir:  oc start-build inl-rag-app --from-dir=app --follow
+#   - from Git:        set spec.source.git below, then `oc start-build`.
+# Output goes to the inl-rag-app ImageStream.
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: inl-rag-app
+spec:
+  source:
+    type: Binary          # `--from-dir=app` uploads the build context
+    # To build from Git instead, replace the two lines above with:
+    # type: Git
+    # git: {uri: "https://<your-repo>/not-so-ugly-docling.git"}
+    # contextDir: app
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Containerfile
+  output:
+    to:
+      kind: ImageStreamTag
+      name: inl-rag-app:latest
+  resources:
+    limits: {memory: 2Gi}

@@ -1,0 +1,34 @@
+# docling-serve (CPU): converts + chunks PDFs over REST. Built on UBI, so it
+# runs cleanly under the restricted SCC (non-root, arbitrary UID). Memory is the
+# constraint on CPU -- long papers can spike, so we give it a generous limit.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docling
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: docling}}
+  template:
+    metadata: {labels: {app: docling}}
+    spec:
+      containers:
+        - name: docling
+          image: quay.io/docling-project/docling-serve-cpu:latest
+          env:
+            - {name: DOCLING_SERVE_ENABLE_UI, value: "true"}
+            - {name: DOCLING_SERVE_MAX_SYNC_WAIT, value: "900"}
+          ports: [{containerPort: 5001}]
+          readinessProbe:
+            httpGet: {path: /health, port: 5001}
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: {cpu: "1", memory: 4Gi}
+            limits: {memory: 12Gi}   # headroom for long papers; tune per cluster
+---
+apiVersion: v1
+kind: Service
+metadata: {name: docling}
+spec:
+  selector: {app: docling}
+  ports: [{port: 5001, targetPort: 5001}]

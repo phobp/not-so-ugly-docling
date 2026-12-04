@@ -1,0 +1,33 @@
+# Ingestion as a Job: the SAME image as the app, different entrypoint. Run it
+# after the stack is up (and after Ollama has the embed model) to populate the
+# index. Re-runnable when new INL documents arrive (ingest is idempotent).
+#
+#   oc delete job inl-rag-ingest --ignore-not-found && oc apply -f ingest-job.yaml
+#
+# The image name resolves from the ImageStream because it has lookupPolicy.local.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: inl-rag-ingest
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ingest
+          image: inl-rag-app:latest
+          command: ["python", "-m", "ragdemo.ingest", "--max-docs", "10"]
+          envFrom:
+            - configMapRef: {name: inl-rag-config}
+            - secretRef: {name: maas}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          volumeMounts: [{name: pdfcache, mountPath: /data}]
+      # emptyDir, not the app's PVC: on cloud, EBS RWO attaches to one node, so
+      # sharing a PVC could wedge this Job. The PDF cache is throwaway (ingest is
+      # idempotent via the DB), and an emptyDir is writable by the restricted
+      # SCC's assigned fsGroup -- unlike the read-only container root at /data.
+      volumes:
+        - {name: pdfcache, emptyDir: {}}

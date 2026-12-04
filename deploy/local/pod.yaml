@@ -1,0 +1,79 @@
+# Local deployment for Podman:   podman kube play deploy/local/pod.yaml
+#
+# WHY Kubernetes YAML on a laptop? `podman kube play` runs real Kubernetes
+# manifests without a cluster. What you test here is structurally what you
+# deploy to OpenShift. The main difference: here all containers share ONE pod
+# (so they talk over localhost). On OpenShift each becomes its own Deployment
+# + Service, and "localhost:5432" becomes "postgres:5432".
+#
+# Secret "maas" is generated from your .env by scripts/local-up.sh.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: inl-rag-pgdata}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: inl-rag-ollama}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 2Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: inl-rag-pdfs}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 2Gi}}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: inl-rag
+  labels: {app: inl-rag}
+spec:
+  restartPolicy: Always
+  containers:
+
+    # ---- Vector + keyword store -------------------------------------------
+    - name: postgres
+      image: docker.io/pgvector/pgvector:pg17
+      env:
+        - {name: POSTGRES_USER, value: rag}
+        - {name: POSTGRES_PASSWORD, value: rag}
+        - {name: POSTGRES_DB, value: rag}
+        - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+      ports: [{containerPort: 5432, hostPort: 5432}]
+      volumeMounts: [{name: pgdata, mountPath: /var/lib/postgresql/data}]
+
+    # ---- Document conversion + chunking (CPU) ------------------------------
+    - name: docling
+      image: quay.io/docling-project/docling-serve-cpu:latest
+      env:
+        - {name: DOCLING_SERVE_ENABLE_UI, value: "true"}
+        - {name: DOCLING_SERVE_MAX_SYNC_WAIT, value: "900"}   # long papers on CPU
+      ports: [{containerPort: 5001, hostPort: 5001}]
+
+    # ---- Local embedding model (stand-in until MaaS embedding access) ------
+    - name: ollama
+      image: docker.io/ollama/ollama:latest
+      ports: [{containerPort: 11434, hostPort: 11434}]
+      volumeMounts: [{name: ollama, mountPath: /root/.ollama}]
+
+    # ---- RAG app (Streamlit UI; also runs the ingest command) -------------
+    - name: app
+      image: localhost/inl-rag-app:latest
+      imagePullPolicy: Never
+      ports: [{containerPort: 8501, hostPort: 8501}]
+      env:
+        - {name: DATABASE_URL, value: "postgresql://rag:rag@localhost:5432/rag"}
+        - {name: DOCLING_URL, value: "http://localhost:5001"}
+        - {name: LLM_BASE_URL, valueFrom: {secretKeyRef: {name: maas, key: LLM_BASE_URL}}}
+        - {name: LLM_API_KEY, valueFrom: {secretKeyRef: {name: maas, key: LLM_API_KEY}}}
+        - {name: LLM_MODEL, valueFrom: {secretKeyRef: {name: maas, key: LLM_MODEL}}}
+        - {name: EMBED_BASE_URL, valueFrom: {secretKeyRef: {name: maas, key: EMBED_BASE_URL}}}
+        - {name: EMBED_API_KEY, valueFrom: {secretKeyRef: {name: maas, key: EMBED_API_KEY}}}
+        - {name: EMBED_MODEL, valueFrom: {secretKeyRef: {name: maas, key: EMBED_MODEL}}}
+      volumeMounts: [{name: pdfs, mountPath: /data/pdfs}]
+
+  volumes:
+    - {name: pgdata, persistentVolumeClaim: {claimName: inl-rag-pgdata}}
+    - {name: ollama, persistentVolumeClaim: {claimName: inl-rag-ollama}}
+    - {name: pdfs, persistentVolumeClaim: {claimName: inl-rag-pdfs}}

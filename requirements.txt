@@ -1,0 +1,5 @@
+# Stage 1 (the "ugly" CLI) dependencies. Stage 2/3 deps live in app/requirements.txt.
+docling>=2.0.0
+pypdf>=5.0.0
+requests>=2.31.0
+fonttools>=4.50.0   # silences harmless CFF Type1 font-encoding warnings from pypdf

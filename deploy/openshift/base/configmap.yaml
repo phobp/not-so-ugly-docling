@@ -1,0 +1,16 @@
+# Non-secret configuration. Service URLs use in-cluster DNS: on OpenShift each
+# component is its own Service, so "localhost:5432" becomes "postgres:5432".
+# The MaaS API key lives in the Secret "maas" (created out-of-band), NOT here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inl-rag-config
+data:
+  DATABASE_URL: "postgresql://rag:rag@postgres:5432/rag"
+  DOCLING_URL: "http://docling:5001"
+  # Embeddings default to the in-cluster Ollama. Point at MaaS/OpenShift AI by
+  # overriding EMBED_BASE_URL (+ EMBED_API_KEY in the Secret) and re-embedding.
+  EMBED_BASE_URL: "http://ollama:11434/v1"
+  EMBED_MODEL: "nomic-embed-text"
+  LLM_MODEL: "llama-scout-17b"
+  MAX_DOCS: "10"

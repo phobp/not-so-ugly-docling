@@ -1,0 +1,9 @@
+# ImageStream: OpenShift's internal, versioned handle for the app image. The
+# BuildConfig pushes here; Deployments/Jobs pull from here via image triggers.
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: inl-rag-app
+spec:
+  lookupPolicy:
+    local: true

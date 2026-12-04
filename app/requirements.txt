@@ -1,0 +1,8 @@
+openai>=1.50
+psycopg[binary]>=3.2
+pgvector>=0.3
+requests>=2.32
+streamlit>=1.40
+pypdf>=5.0
+python-dotenv>=1.0
+numpy>=1.26
